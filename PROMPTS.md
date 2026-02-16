@@ -1,10 +1,94 @@
-# Cortex Code Prompts - Copy & Paste Ready
+# Cortex Code Demo Prompts - Copy & Paste Ready
 
-This file contains the exact prompts to use with Cortex Code to build the demo. Copy and paste each prompt in sequence.
+Build a real-time stock data pipeline: **Alpaca → AWS Lambda → Kinesis → Snowflake → Cortex Agent → Amazon Q Business**
+
+Copy and paste each prompt in sequence into Cortex Code.
 
 ---
 
-## Prompt 1: Create Base Infrastructure
+## Part 1: AWS Infrastructure
+
+### Prompt 1: Create Kinesis Stream
+
+```
+Create an AWS Kinesis Data Stream for stock data:
+
+- Stream name: alpaca-stock-stream
+- Region: us-east-1
+- Use provisioned capacity with 1 shard (or on-demand)
+
+Use the AWS CLI to create this.
+```
+
+---
+
+### Prompt 2: Create Lambda Function
+
+```
+Create an AWS Lambda function that fetches stock data from Alpaca and sends it to Kinesis:
+
+Requirements:
+1. Function name: alpaca-to-kinesis
+2. Runtime: Python 3.11
+3. Region: us-east-1
+4. Timeout: 30 seconds
+
+The function should:
+- Call Alpaca REST API for latest trades and quotes (not WebSocket)
+- Symbols: AAPL, MSFT, GOOGL, AMZN, TSLA, NVDA, META, SPY, QQQ, AMD
+- Send each trade/quote as a separate Kinesis record
+- Use environment variables for ALPACA_API_KEY and ALPACA_API_SECRET
+
+Create the Lambda function, IAM role with Kinesis write permissions, and deploy it.
+
+My Alpaca credentials are:
+- API Key: <YOUR_ALPACA_API_KEY>
+- API Secret: <YOUR_ALPACA_API_SECRET>
+```
+
+---
+
+### Prompt 3: Schedule Lambda with EventBridge
+
+```
+Create an EventBridge rule to trigger the alpaca-to-kinesis Lambda function:
+
+- Rule name: alpaca-stock-trigger
+- Schedule: Run every 1 minute (rate(1 minute))
+- Target: alpaca-to-kinesis Lambda function
+- Region: us-east-1
+
+This will poll Alpaca for latest stock data every minute.
+```
+
+---
+
+### Prompt 4: Set Up Kinesis → Snowflake Pipeline
+
+```
+Help me connect AWS Kinesis to Snowflake. I need to get data from my Kinesis stream (alpaca-stock-stream) into Snowflake tables.
+
+Options:
+1. Kinesis Data Firehose → S3 → Snowpipe
+2. Lambda consumer with Snowpipe Streaming SDK
+3. Another approach you recommend
+
+Walk me through the setup step by step, including:
+- Any AWS resources needed (Firehose, S3 bucket, IAM roles)
+- Snowflake storage integration
+- External stage
+- Snowpipe configuration
+
+My Snowflake account: <YOUR_ACCOUNT_IDENTIFIER>
+AWS Account ID: <YOUR_AWS_ACCOUNT_ID>
+Region: us-east-1
+```
+
+---
+
+## Part 2: Snowflake Infrastructure
+
+### Prompt 5: Create Snowflake Base Objects
 
 ```
 Create the Snowflake infrastructure for a real-time stock data demo:
@@ -15,16 +99,16 @@ Create the Snowflake infrastructure for a real-time stock data demo:
    - TRADES (SYMBOL VARCHAR(10), PRICE NUMBER(18,4), SIZE NUMBER, TIMESTAMP TIMESTAMP_NTZ, TRADE_ID VARCHAR(100), EXCHANGE VARCHAR(10))
    - QUOTES (SYMBOL VARCHAR(10), BID_PRICE NUMBER(18,4), BID_SIZE NUMBER, ASK_PRICE NUMBER(18,4), ASK_SIZE NUMBER, TIMESTAMP TIMESTAMP_NTZ)
 4. Create Dynamic Tables with 1-minute target lag:
-   - CANDLES_1MIN: 1-minute OHLCV candlesticks aggregated from TRADES (first price as OPEN, last as CLOSE, max as HIGH, min as LOW, sum of SIZE as VOLUME)
-   - LATEST_PRICES: Most recent price per symbol using QUALIFY ROW_NUMBER()
+   - CANDLES_1MIN: 1-minute OHLCV candlesticks aggregated from TRADES
+   - LATEST_PRICES: Most recent price per symbol
    - SPREAD_ANALYSIS: Average bid-ask spread metrics per symbol from QUOTES
 
-Stock symbols to track: AAPL, MSFT, GOOGL, AMZN, TSLA, NVDA, META, SPY, QQQ, AMD
+Stock symbols: AAPL, MSFT, GOOGL, AMZN, TSLA, NVDA, META, SPY, QQQ, AMD
 ```
 
 ---
 
-## Prompt 2: Create Semantic View
+### Prompt 6: Create Semantic View
 
 ```
 Create a semantic view ALPACA_DEMO.STREAMING.STOCK_SEMANTIC_VIEW with:
@@ -49,7 +133,7 @@ Add comment: "Stock market data from Alpaca"
 
 ---
 
-## Prompt 3: Create Cortex Agent
+### Prompt 7: Create Cortex Agent
 
 ```
 Create a Cortex Agent using this exact SQL:
@@ -81,7 +165,7 @@ CREATE OR REPLACE AGENT SNOWFLAKE_INTELLIGENCE.AGENTS.STOCK_MARKET_AGENT
 
 ---
 
-## Prompt 4: Create MCP Server
+### Prompt 8: Create MCP Server
 
 ```
 Create an MCP Server for Amazon Q integration:
@@ -99,10 +183,12 @@ $$;
 
 ---
 
-## Prompt 5: Create OAuth and Role for Amazon Q
+## Part 3: Amazon Q Business Integration
+
+### Prompt 9: Create OAuth and Role
 
 ```
-Create OAuth integration and role for Amazon Quick Suite:
+Create OAuth integration and role for Amazon Q Business:
 
 1. Create security integration AMAZON_QUICK_OAUTH:
    - Type: oauth
@@ -130,7 +216,7 @@ Create OAuth integration and role for Amazon Quick Suite:
 
 ---
 
-## Prompt 6: Amazon Q Business Setup Instructions
+### Prompt 10: Amazon Q Business Setup Instructions
 
 ```
 Give me step-by-step instructions for setting up Amazon Q Business to connect to my Snowflake MCP Server.
@@ -150,40 +236,24 @@ My role for Amazon Q is: AMAZON_QUICK_ROLE
 
 ---
 
-## Prompt 7: Insert Sample Data (For Testing Without Live Feed)
+## Part 4: Testing & Utilities
+
+### Prompt 11: Insert Sample Data (If No Live Feed Yet)
 
 ```
-Insert sample stock data into ALPACA_DEMO.STREAMING.TRADES for testing:
+Insert sample stock data into ALPACA_DEMO.STREAMING.TRADES and QUOTES for testing:
 
-INSERT INTO ALPACA_DEMO.STREAMING.TRADES (SYMBOL, PRICE, SIZE, TIMESTAMP, TRADE_ID, EXCHANGE)
-SELECT 
-  symbol,
-  base_price + (RANDOM() / 10000000000000000000::FLOAT) * 5 - 2.5 as price,
-  FLOOR(RANDOM() / 10000000000000000000::FLOAT * 1000) + 1 as size,
-  DATEADD('second', -seq4(), CURRENT_TIMESTAMP()) as timestamp,
-  UUID_STRING() as trade_id,
-  CASE FLOOR(RANDOM() / 10000000000000000000::FLOAT * 4) 
-    WHEN 0 THEN 'NYSE' WHEN 1 THEN 'NASDAQ' WHEN 2 THEN 'ARCA' ELSE 'BATS' END as exchange
-FROM (
-  SELECT 'AAPL' as symbol, 178.50 as base_price UNION ALL
-  SELECT 'MSFT', 415.20 UNION ALL
-  SELECT 'GOOGL', 141.80 UNION ALL
-  SELECT 'AMZN', 198.90 UNION ALL
-  SELECT 'TSLA', 248.50 UNION ALL
-  SELECT 'NVDA', 875.30 UNION ALL
-  SELECT 'META', 505.75 UNION ALL
-  SELECT 'SPY', 502.40 UNION ALL
-  SELECT 'QQQ', 438.60 UNION ALL
-  SELECT 'AMD', 178.90
-) symbols,
-TABLE(GENERATOR(ROWCOUNT => 50));
+Generate realistic test data for all 10 symbols with:
+- ~50 trades per symbol with randomized prices around realistic base prices
+- ~50 quotes per symbol with bid/ask spreads
+- Timestamps spread over the last hour
 
-Verify data was inserted and dynamic tables are refreshing.
+Then verify dynamic tables are refreshing properly.
 ```
 
 ---
 
-## Prompt 8: Test the Complete Pipeline
+### Prompt 12: Test the Complete Pipeline
 
 ```
 Test the complete pipeline:
@@ -198,54 +268,46 @@ Show me the results of each test.
 
 ---
 
-## Prompt 9: Cleanup Demo
+### Prompt 13: Cleanup Demo
 
 ```
-cleanup demo
+Cleanup demo - remove all AWS and Snowflake resources:
 
-Remove all resources created for this demo:
+AWS (us-east-1):
+- Delete Lambda function: alpaca-to-kinesis
+- Delete EventBridge rule: alpaca-stock-trigger
+- Delete Kinesis stream: alpaca-stock-stream
+- Delete any Firehose delivery streams, S3 buckets, IAM roles created for this demo
+
+Snowflake:
 - Drop database ALPACA_DEMO (cascades to schema, tables, dynamic tables, semantic view, MCP server)
 - Drop agent SNOWFLAKE_INTELLIGENCE.AGENTS.STOCK_MARKET_AGENT
 - Drop security integration AMAZON_QUICK_OAUTH
 - Drop role AMAZON_QUICK_ROLE
 - Drop warehouse ALPACA_DEMO_WH
 
-Confirm each drop was successful.
+Confirm each resource was removed.
 ```
 
 ---
 
-## Quick Reference: Key SQL Commands
+## Quick Reference
 
-### Check MCP Server Endpoint
-```sql
--- Your MCP endpoint will be:
--- https://<account>.snowflakecomputing.com/api/v2/databases/ALPACA_DEMO/schemas/STREAMING/mcp-servers/STOCK_MCP_SERVER
-
-SELECT CURRENT_ACCOUNT() || '.snowflakecomputing.com' as account_url;
+### MCP Server Endpoint Format
+```
+https://<account>.snowflakecomputing.com/api/v2/databases/ALPACA_DEMO/schemas/STREAMING/mcp-servers/STOCK_MCP_SERVER
 ```
 
 ### Check OAuth Client ID
 ```sql
 DESCRIBE SECURITY INTEGRATION AMAZON_QUICK_OAUTH;
--- Look for OAUTH_CLIENT_ID in the output
 ```
 
-### Verify Role Grants
+### Verify Data Flow
 ```sql
-SHOW GRANTS TO ROLE AMAZON_QUICK_ROLE;
-```
+-- Check Kinesis is delivering data
+SELECT COUNT(*), MAX(TIMESTAMP) FROM ALPACA_DEMO.STREAMING.TRADES;
 
-### Test Semantic View
-```sql
-SELECT * FROM SEMANTIC_VIEW(
-    ALPACA_DEMO.STREAMING.STOCK_SEMANTIC_VIEW
-    FACTS current_price, current_symbol
-    WHERE current_symbol = 'AAPL'
-);
-```
-
-### Check Dynamic Table Status
-```sql
+-- Check dynamic tables
 SHOW DYNAMIC TABLES IN SCHEMA ALPACA_DEMO.STREAMING;
 ```
